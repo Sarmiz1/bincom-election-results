@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Local government total</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header></header>
+<main>
+  <h1>Local government total</h1>
+  <p class="sub">Summed result of all polling units under a local government.</p>
+  <div class="card">
+    <label for="lga">Local government</label>
+    <select id="lga" disabled><option>Loading...</option></select>
+  </div>
+  <div id="msg" class="msg" hidden></div>
+  <div id="out" class="card" hidden></div>
+</main>
+<script src="app.js"></script>
+<script>
+pageHeader("q2.html");
+const lga = document.getElementById("lga"), msg = document.getElementById("msg"), out = document.getElementById("out");
+
+api("/api/lgas").then((d) => fill(lga, d, "lga_id", "lga_name", "Select a local government"))
+  .catch((e) => show(msg, e.message, "err"));
+
+lga.onchange = async () => {
+  msg.hidden = out.hidden = true;
+  if (!lga.value) return;
+  try {
+    const d = await api(`/api/lga/${lga.value}/result`);
+    const name = lga.options[lga.selectedIndex].text;
+    if (!d.results.length) return show(msg, `No polling unit results have been recorded for ${name}.`, "info");
+    out.innerHTML = `<h3>${name}</h3>
+      <p class="meta">Based on ${d.with_results} of ${d.units} polling units with results</p>` +
+      resultTable(d.results, "Total");
+    out.hidden = false;
+  } catch (e) { show(msg, e.message, "err"); }
+};
+</script>
+</body>
+</html>

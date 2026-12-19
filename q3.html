@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>New polling unit result</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header></header>
+<main>
+  <h1>New polling unit result</h1>
+  <p class="sub">Add a polling unit and the score of every party.</p>
+  <form id="form" class="card" novalidate>
+    <label for="lga">Local government</label>
+    <select id="lga" disabled><option>Loading...</option></select>
+    <label for="ward">Ward</label>
+    <select id="ward" disabled></select>
+    <label for="name">Polling unit name</label>
+    <input id="name" maxlength="50" autocomplete="off">
+    <label for="by">Entered by</label>
+    <input id="by" maxlength="50" autocomplete="off">
+    <label>Party scores</label>
+    <div id="parties" class="grid two"></div>
+    <button id="save" type="submit">Save result</button>
+    <div id="msg" class="msg" hidden></div>
+  </form>
+</main>
+<script src="app.js"></script>
+<script>
+pageHeader("q3.html");
+const form = document.getElementById("form"), lga = document.getElementById("lga"), ward = document.getElementById("ward");
+const msg = document.getElementById("msg"), save = document.getElementById("save"), box = document.getElementById("parties");
+let parties = [];
+reset(ward, "Select a local government first");
+
+Promise.all([api("/api/lgas"), api("/api/parties")]).then(([l, p]) => {
+  fill(lga, l, "lga_id", "lga_name", "Select a local government");
+  parties = p;
+  box.innerHTML = p.map((x) => `<div><label for="s-${x.abbr}">${x.name}</label>
+    <input id="s-${x.abbr}" type="number" inputmode="numeric" min="0" step="1" placeholder="0"></div>`).join("");
+}).catch((e) => show(msg, e.message, "err"));
+
+lga.onchange = async () => {
+  if (!lga.value) return reset(ward, "Select a local government first");
+  reset(ward, "Loading...");
+  try { fill(ward, await api("/api/wards?lga_id=" + lga.value), "uniqueid", "ward_name", "Select a ward"); }
+  catch (e) { show(msg, e.message, "err"); }
+};
+
+form.onsubmit = async (e) => {
+  e.preventDefault();
+  const name = document.getElementById("name").value.trim(), by = document.getElementById("by").value.trim();
+  if (!lga.value || !ward.value || !name || !by) return show(msg, "Please fill in every field.", "err");
+  const scores = {};
+  for (const p of parties) {
+    const v = document.getElementById("s-" + p.abbr).value;
+    if (v === "" || !/^\d+$/.test(v)) return show(msg, `Enter a whole number for ${p.name}.`, "err");
+    scores[p.abbr] = Number(v);
+  }
+  save.disabled = true;
+  try {
+    const d = await api("/api/polling-units", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ lga_id: Number(lga.value), ward: Number(ward.value), name, entered_by: by, scores })
+    });
+    show(msg, `Saved. Polling unit number ${d.polling_unit_number}.`, "ok");
+    form.reset();
+    reset(ward, "Select a local government first");
+  } catch (err) { show(msg, err.message, "err"); }
+  save.disabled = false;
+};
+</script>
+</body>
+</html>

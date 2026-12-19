@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Polling unit result</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header></header>
+<main>
+  <h1>Polling unit result</h1>
+  <p class="sub">Choose a local government, then a ward, then a polling unit.</p>
+  <div class="card">
+    <label for="lga">Local government</label>
+    <select id="lga" disabled><option>Loading...</option></select>
+    <label for="ward">Ward</label>
+    <select id="ward" disabled></select>
+    <label for="unit">Polling unit</label>
+    <select id="unit" disabled></select>
+  </div>
+  <div id="msg" class="msg" hidden></div>
+  <div id="out" class="card" hidden></div>
+</main>
+<script src="app.js"></script>
+<script>
+pageHeader("q1.html");
+const lga = document.getElementById("lga"), ward = document.getElementById("ward"), unit = document.getElementById("unit");
+const msg = document.getElementById("msg"), out = document.getElementById("out");
+reset(ward, "Select a local government first");
+reset(unit, "Select a ward first");
+
+api("/api/lgas").then((d) => fill(lga, d, "lga_id", "lga_name", "Select a local government"))
+  .catch((e) => show(msg, e.message, "err"));
+
+lga.onchange = async () => {
+  msg.hidden = out.hidden = true;
+  reset(unit, "Select a ward first");
+  if (!lga.value) return reset(ward, "Select a local government first");
+  reset(ward, "Loading...");
+  try { fill(ward, await api("/api/wards?lga_id=" + lga.value), "uniqueid", "ward_name", "Select a ward"); }
+  catch (e) { show(msg, e.message, "err"); }
+};
+
+ward.onchange = async () => {
+  msg.hidden = out.hidden = true;
+  if (!ward.value) return reset(unit, "Select a ward first");
+  reset(unit, "Loading...");
+  try {
+    const d = await api("/api/polling-units?ward=" + ward.value);
+    if (!d.length) { reset(unit, "No polling units in this ward"); return; }
+    d.forEach((u) => u.label = u.polling_unit_name + (u.polling_unit_number ? " (" + u.polling_unit_number + ")" : ""));
+    fill(unit, d, "uniqueid", "label", "Select a polling unit");
+  } catch (e) { show(msg, e.message, "err"); }
+};
+
+unit.onchange = async () => {
+  msg.hidden = out.hidden = true;
+  if (!unit.value) return;
+  try {
+    const d = await api(`/api/polling-unit/${unit.value}/result`);
+    if (!d.results.length) return show(msg, "No result has been recorded for this polling unit yet.", "info");
+    out.innerHTML = `<h3>${d.unit.polling_unit_name}</h3>
+      <p class="meta">${d.unit.polling_unit_number || ""} · ${d.unit.ward_name || ""} · ${d.unit.lga_name || ""}</p>` +
+      resultTable(d.results, "Total");
+    out.hidden = false;
+  } catch (e) { show(msg, e.message, "err"); }
+};
+</script>
+</body>
+</html>
